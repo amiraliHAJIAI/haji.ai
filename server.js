@@ -43,17 +43,36 @@ app.post("/api/chat", async (req, res) => {
       return res.status(400).json({ error: "ارائه‌دهنده نامعتبر است." });
     }
 
-    const upstream = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
-    if (!upstream.ok) {
-      const errorText = await upstream.text();
-      let errorMessage = errorText;
-      try { const parsed = JSON.parse(errorText); errorMessage = parsed.error?.message || parsed.message || errorText; } catch {}
-      return res.status(upstream.status).json({ error: errorMessage || "خطای سرویس هوش مصنوعی" });
-    }
-
+    const requestStartedAt = Date.now();
     res.status(200);
     res.set({ "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive", "X-Accel-Buffering": "no" });
     res.flushHeaders?.();
+    sendEvent({ status: "connecting" });
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
+    let upstream;
+    try {
+      upstream = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
+    } catch (error) {
+      clearTimeout(timeout);
+      console.error("Chat upstream connection failed after", Date.now() - requestStartedAt, "ms:", error.message);
+      sendEvent({ error: error.name === "AbortError" ? "اتصال به سرویس هوش مصنوعی بیش از ۴۵ ثانیه طول کشید. لطفاً دوباره تلاش کن." : "سرور نتوانست به سرویس هوش مصنوعی وصل شود: " + error.message });
+      res.end();
+      return;
+    }
+    console.log("Chat upstream headers received in", Date.now() - requestStartedAt, "ms");
+    if (!upstream.ok) {
+      clearTimeout(timeout);
+      const errorText = await upstream.text();
+      let errorMessage = errorText;
+      try { const parsed = JSON.parse(errorText); errorMessage = parsed.error?.message || parsed.message || errorText; } catch {}
+      console.error("Chat upstream returned", upstream.status, "after", Date.now() - requestStartedAt, "ms");
+      sendEvent({ error: errorMessage || "خطای سرویس هوش مصنوعی" });
+      res.end();
+      return;
+    }
+
     const reader = upstream.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -73,15 +92,22 @@ app.post("/api/chat", async (req, res) => {
       } catch (error) { console.error("Invalid upstream stream event:", error.message); }
     };
 
+    let firstChunkLogged = false;
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
+      if (!firstChunkLogged) {
+        firstChunkLogged = true;
+        console.log("Chat first upstream chunk received in", Date.now() - requestStartedAt, "ms");
+      }
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split(/\r?\n/);
       buffer = lines.pop() || "";
       lines.forEach(handleLine);
     }
     if (buffer) handleLine(buffer);
+    clearTimeout(timeout);
+    console.log("Chat stream completed in", Date.now() - requestStartedAt, "ms");
     sendEvent({ done: true });
     res.end();
   } catch (error) {
