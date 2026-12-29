@@ -478,6 +478,156 @@ input:focus,textarea:focus,select:focus {
 
 .hidden { display:none!important; }
 
+
+/* IMAGE CHAT */
+.image-chat-screen {
+  width:100%;
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  background:#0b0b14;
+}
+.image-chat-top {
+  height:65px;
+  display:flex;
+  align-items:center;
+  gap:13px;
+  padding:0 17px;
+  border-bottom:1px solid var(--border);
+  background:#0d0c18ee;
+  flex-shrink:0;
+}
+.image-chat-top .brand { font-size:19px; }
+.image-chat-top .chat-model-label { margin-right:auto; }
+.image-chat-main {
+  width:100%;
+  max-width:900px;
+  margin:0 auto;
+  flex:1;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  padding:18px 16px 14px;
+}
+.image-messages {
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  display:flex;
+  flex-direction:column;
+  gap:18px;
+  padding:8px 4px 22px;
+}
+.image-message {
+  max-width:min(88%,720px);
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+  padding:13px 15px;
+  border-radius:19px;
+  line-height:1.9;
+  overflow-wrap:anywhere;
+}
+.image-message.user {
+  align-self:flex-start;
+  background:linear-gradient(135deg,#6842b8,#49317e);
+  border:1px solid #b18aff55;
+  border-bottom-right-radius:6px;
+}
+.image-message.result {
+  align-self:flex-end;
+  width:min(88%,720px);
+  background:#1b1929;
+  border:1px solid #a17bff2c;
+  border-bottom-left-radius:6px;
+}
+.image-message img {
+  display:block;
+  width:100%;
+  height:auto;
+  max-height:650px;
+  object-fit:contain;
+  border-radius:13px;
+  background:#0b0b14;
+}
+.image-message-actions {
+  display:flex;
+  justify-content:flex-start;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.image-message-actions a,.image-message-actions button {
+  color:#eee7ff;
+  background:#ffffff10;
+  border:1px solid var(--border);
+  border-radius:11px;
+  padding:8px 12px;
+  text-decoration:none;
+  font-size:12px;
+}
+.image-composer {
+  width:100%;
+  border:1px solid #ffffff24;
+  background:#191825;
+  border-radius:23px;
+  padding:11px 13px 10px;
+  box-shadow:0 12px 40px #0005;
+}
+.image-composer textarea {
+  display:block;
+  width:100%;
+  min-height:56px;
+  max-height:150px;
+  resize:vertical;
+  border:0;
+  outline:0;
+  background:transparent;
+  color:var(--text);
+  padding:8px 7px;
+  line-height:1.9;
+  font-size:14px;
+}
+.image-composer-row {
+  display:flex;
+  align-items:center;
+  gap:9px;
+}
+.image-composer-row select {
+  flex:1;
+  min-width:0;
+  margin:0;
+  padding:10px;
+}
+.image-composer-row .primary { padding:11px 16px; }
+.image-empty {
+  margin:auto;
+  text-align:center;
+  color:var(--muted);
+  line-height:2.2;
+}
+.image-empty strong {
+  display:block;
+  color:var(--text);
+  font-size:23px;
+  margin-bottom:8px;
+}
+.image-loading {
+  align-self:flex-end;
+  color:#c7b3ff;
+  padding:12px 16px;
+  background:#1b1929;
+  border:1px solid var(--border);
+  border-radius:15px;
+}
+@media(max-width:650px) {
+  .image-chat-top { height:58px; padding:0 11px; }
+  .image-chat-top .brand { font-size:16px; }
+  .image-chat-main { padding:12px 10px 12px; }
+  .image-message,.image-message.result { max-width:96%; width:96%; }
+  .image-composer { border-radius:20px; }
+  .image-composer-row .primary { padding:10px 12px; }
+}
+
 @media(max-width:650px) {
   .home-wrap,.picker-wrap { padding:18px 14px; }
   .topbar { margin-bottom:35px; }
@@ -674,40 +824,36 @@ input:focus,textarea:focus,select:focus {
 <!-- صفحه تصویر -->
 
 <section id="imageScreen" class="screen">
-  <div class="simple-screen">
+  <div class="image-chat-screen">
+    <header class="image-chat-top">
+      <button class="icon-btn" onclick="goHome()" title="صفحه اصلی">←</button>
+      <div class="brand">HAJI AI</div>
+      <div class="chat-model-label" id="imageModelLabel">Nano Banana</div>
+      <button class="icon-btn" onclick="clearImageChat()" title="گفتگوی تصویری جدید">＋</button>
+    </header>
 
-    <button class="back-btn" onclick="goHome()">
-      ← صفحه اصلی
-    </button>
-
-    <h1>ساخت تصویر</h1>
-    <p class="muted" id="imageModelLabel">مدل: GPT Image</p>
-
-    <div class="card">
-
-      <textarea
-        class="field-textarea"
-        id="imagePrompt"
-        placeholder="تصویری که می‌خواهی بسازی را توصیف کن..."
-      ></textarea>
-
-      <select id="imageSize">
-        <option value="1024x1024">مربع ۱:۱</option>
-        <option value="1536x1024">افقی</option>
-        <option value="1024x1536">عمودی</option>
-      </select>
-
-      <button
-        class="primary"
-        id="imageButton"
-        onclick="generateImage()"
-      >ساخت تصویر 🎨</button>
-
-      <div class="preview" id="imagePreview">
-        تصویر ساخته‌شده اینجا نمایش داده می‌شود.
+    <main class="image-chat-main">
+      <div class="image-messages" id="imageMessages">
+        <div class="image-empty">
+          <strong>چه تصویری توی ذهنته؟</strong>
+          توضیحاتت رو پایین بنویس تا HAJI AI اون رو به تصویر تبدیل کنه.
+        </div>
       </div>
 
-    </div>
+      <div class="image-composer">
+        <textarea id="imagePrompt" rows="2"
+          placeholder="تصویری که می‌خواهی بسازی را توصیف کن..."
+          onkeydown="handleImageKey(event)"></textarea>
+        <div class="image-composer-row">
+          <select id="imageSize" aria-label="نسبت تصویر">
+            <option value="1024x1024">مربع ۱:۱</option>
+            <option value="1536x1024">افقی ۳:۲</option>
+            <option value="1024x1536">عمودی ۲:۳</option>
+          </select>
+          <button class="primary" id="imageButton" onclick="generateImage()">ساخت تصویر 🎨</button>
+        </div>
+      </div>
+    </main>
   </div>
 </section>
 
@@ -867,17 +1013,10 @@ const modelOptions = {
 
   image: [
     {
-      provider:"openai",
-      model:"gpt-image-1",
-      name:"GPT Image",
-      desc:"مدل ساخت تصویر OpenAI"
-    },
-    {
       provider:"gemini",
-      model:"nano-banana",
+      model:"gemini-2.5-flash-image",
       name:"Nano Banana 🍌",
-      desc:"به‌زودی — اتصال سرور هنوز آماده نیست",
-      disabled:true
+      desc:"ساخت تصویر با Gemini"
     }
   ],
 
@@ -992,6 +1131,7 @@ function continueWithModel() {
       "مدل: " + pickerChoice.name;
 
     showScreen("imageScreen");
+    loadImageHistory();
 
   }
 
@@ -1237,38 +1377,199 @@ async function testConnection() {
   }
 }
 
-async function generateImage() {
-  const prompt = document.getElementById("imagePrompt").value.trim();
-  const preview = document.getElementById("imagePreview");
 
+const IMAGE_DB_NAME = "HAJI_AI_IMAGE_HISTORY";
+const IMAGE_STORE_NAME = "images";
+let imageHistory = [];
+let imageDbPromise = null;
+
+function openImageDB() {
+  if (imageDbPromise) return imageDbPromise;
+  imageDbPromise = new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) {
+      reject(new Error("ذخیره‌سازی تصویر در این مرورگر پشتیبانی نمی‌شود."));
+      return;
+    }
+    const request = indexedDB.open(IMAGE_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(IMAGE_STORE_NAME)) {
+        db.createObjectStore(IMAGE_STORE_NAME, { keyPath: "id" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  return imageDbPromise;
+}
+
+async function saveImageRecord(record) {
+  const db = await openImageDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IMAGE_STORE_NAME, "readwrite");
+    tx.objectStore(IMAGE_STORE_NAME).put(record);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function readImageRecords() {
+  const db = await openImageDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IMAGE_STORE_NAME, "readonly");
+    const request = tx.objectStore(IMAGE_STORE_NAME).getAll();
+    request.onsuccess = () => resolve((request.result || []).sort((a,b) => a.createdAt - b.createdAt));
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function imageDataUrl(record) {
+  return "data:" + (record.mimeType || "image/png") + ";base64," + record.imageBase64;
+}
+
+function appendImagePrompt(prompt) {
+  const messages = document.getElementById("imageMessages");
+  const empty = messages.querySelector(".image-empty");
+  if (empty) empty.remove();
+  const bubble = document.createElement("div");
+  bubble.className = "image-message user";
+  bubble.textContent = prompt;
+  messages.appendChild(bubble);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function appendGeneratedImage(record) {
+  const messages = document.getElementById("imageMessages");
+  const empty = messages.querySelector(".image-empty");
+  if (empty) empty.remove();
+
+  const bubble = document.createElement("article");
+  bubble.className = "image-message result";
+
+  const image = document.createElement("img");
+  image.loading = "lazy";
+  image.alt = "تصویر ساخته‌شده با HAJI AI";
+  image.src = imageDataUrl(record);
+  bubble.appendChild(image);
+
+  const actions = document.createElement("div");
+  actions.className = "image-message-actions";
+
+  const download = document.createElement("a");
+  download.href = image.src;
+  download.download = "HAJI-AI-" + record.id + "." + (record.format || "png");
+  download.textContent = "⬇ دانلود تصویر";
+  actions.appendChild(download);
+
+  const date = document.createElement("span");
+  date.textContent = new Date(record.createdAt).toLocaleString("fa-IR");
+  date.style.cssText = "align-self:center;color:#9189a8;font-size:11px";
+  actions.appendChild(date);
+
+  bubble.appendChild(actions);
+  messages.appendChild(bubble);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+async function loadImageHistory() {
+  const messages = document.getElementById("imageMessages");
+  try {
+    imageHistory = await readImageRecords();
+    messages.innerHTML = "";
+    if (!imageHistory.length) {
+      messages.innerHTML = '<div class="image-empty"><strong>چه تصویری توی ذهنته؟</strong>توضیحاتت رو پایین بنویس تا HAJI AI اون رو به تصویر تبدیل کنه.</div>';
+      return;
+    }
+    imageHistory.forEach(record => {
+      appendImagePrompt(record.prompt);
+      appendGeneratedImage(record);
+    });
+  } catch (error) {
+    console.error("Image history:", error);
+    messages.innerHTML = '<div class="image-empty"><strong>ساخت تصویر آماده است</strong>تاریخچه در این مرورگر قابل بارگذاری نیست؛ می‌توانی همچنان تصویر بسازی.</div>';
+  }
+}
+
+async function clearImageChat() {
+  if (!confirm("تاریخچه تصاویر این دستگاه پاک شود؟")) return;
+  try {
+    const db = await openImageDB();
+    await new Promise((resolve,reject) => {
+      const tx = db.transaction(IMAGE_STORE_NAME,"readwrite");
+      tx.objectStore(IMAGE_STORE_NAME).clear();
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    imageHistory = [];
+    await loadImageHistory();
+  } catch (error) {
+    alert("پاک‌کردن تاریخچه انجام نشد: " + error.message);
+  }
+}
+
+function handleImageKey(event) {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    generateImage();
+  }
+}
+
+async function generateImage() {
+  const input = document.getElementById("imagePrompt");
+  const button = document.getElementById("imageButton");
+  const prompt = input.value.trim();
   if (!prompt) {
-    preview.textContent = "ابتدا توضیحات تصویر را بنویس.";
+    input.focus();
     return;
   }
 
-  preview.textContent = "در حال ساخت تصویر...";
+  appendImagePrompt(prompt);
+  input.value = "";
+  button.disabled = true;
+  button.textContent = "در حال ساخت...";
+
+  const loading = document.createElement("div");
+  loading.className = "image-loading";
+  loading.textContent = "در حال ساخت تصویر؛ ممکن است کمی طول بکشد...";
+  document.getElementById("imageMessages").appendChild(loading);
+  document.getElementById("imageMessages").scrollTop =
+    document.getElementById("imageMessages").scrollHeight;
 
   try {
     const result = await apiRequest("/api/images", {
-      provider: selectedProvider,
+      provider: "gemini",
+      model: "gemini-2.5-flash-image",
       prompt,
       size: document.getElementById("imageSize").value
     });
 
-    if (result.image_url || result.image_base64) {
-      preview.innerHTML = "";
-
-      const img = document.createElement("img");
-      img.src = result.image_url ||
-        "data:image/png;base64," + result.image_base64;
-
-      preview.appendChild(img);
-    } else {
-      preview.textContent = "پاسخ تصویر از سرور دریافت نشد.";
+    if (!result.image_base64) {
+      throw new Error("تصویری از سرور دریافت نشد.");
     }
 
+    const record = {
+      id: String(Date.now()) + "-" + Math.random().toString(36).slice(2,8),
+      prompt,
+      imageBase64: result.image_base64,
+      mimeType: result.mime_type || "image/png",
+      format: result.format || "png",
+      createdAt: Date.now()
+    };
+
+    await saveImageRecord(record);
+    imageHistory.push(record);
+    loading.remove();
+    appendGeneratedImage(record);
   } catch (error) {
-    preview.textContent = "خطا: " + error.message;
+    loading.remove();
+    const fail = document.createElement("div");
+    fail.className = "image-message result";
+    fail.textContent = "خطا در ساخت تصویر: " + error.message;
+    document.getElementById("imageMessages").appendChild(fail);
+  } finally {
+    button.disabled = false;
+    button.textContent = "ساخت تصویر 🎨";
+    input.focus();
   }
 }
 
