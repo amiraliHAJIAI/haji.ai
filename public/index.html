@@ -668,7 +668,7 @@ input:focus,textarea:focus,select:focus {
       <div class="brand">
         <span class="brand-mark">✦</span>HAJI AI
       </div>
-      <div class="account-area"><button class="login-open-btn" type="button" onclick="openLogin()">ورود</button></div>
+      <div class="account-area" id="accountArea"><button class="login-open-btn" type="button" onclick="openLogin()">ورود</button></div>
     </div>
 
     <div class="hero">
@@ -930,14 +930,32 @@ async function initPhoneAuth() {
  try {
   const response = await fetch("/api/config");
   const config = await response.json();
-  if (!config.firebase?.apiKey || !config.firebase?.projectId || !config.firebase?.appId) {
+  if (!config.firebase?.apiKey || !config.firebase?.authDomain || !config.firebase?.projectId || !config.firebase?.appId) {
    document.getElementById("loginStatus").textContent = "ورود پیامکی هنوز در تنظیمات سرور فعال نشده است.";
    return;
   }
   if (!firebase.apps.length) firebase.initializeApp(config.firebase);
   firebaseAuth = firebase.auth();
   firebaseAuth.languageCode = "fa";
+  firebaseAuth.onAuthStateChanged(updatePhoneAccountUI);
  } catch (error) { console.error("Firebase config:", error); }
+}
+
+function updatePhoneAccountUI(user) {
+ const area = document.getElementById("accountArea");
+ if (!area) return;
+ if (user) {
+  const phone = user.phoneNumber || "حساب کاربری";
+  area.innerHTML = '<span class="google-user"></span><button class="google-signout" type="button" onclick="signOutPhone()">خروج</button>';
+  area.querySelector("span").textContent = phone;
+ } else {
+  area.innerHTML = '<button class="login-open-btn" type="button" onclick="openLogin()">ورود</button>';
+ }
+}
+
+async function signOutPhone() {
+ if (firebaseAuth) await firebaseAuth.signOut();
+ localStorage.removeItem("HAJI_PHONE_USER");
 }
 
 function openLogin() {
@@ -978,7 +996,7 @@ async function verifyPhoneCode() {
  try {
   if (!phoneConfirmation) throw new Error("ابتدا کد تأیید را درخواست کن.");
   const result = await phoneConfirmation.confirm(code);
-  localStorage.setItem("HAJI_PHONE_USER", JSON.stringify({uid:result.user.uid, phoneNumber:result.user.phoneNumber}));
+  updatePhoneAccountUI(result.user);
   status.textContent = "ورود با موفقیت انجام شد.";
   setTimeout(goHome, 700);
  } catch (_) { status.textContent = "کد تأیید نامعتبر است یا منقضی شده."; }
