@@ -1,0 +1,12 @@
+{
+  "name": "HAJI AI",
+  "short_name": "HAJI AI",
+  "description": "دستیار هوشمند HAJI AI",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020"
+}
