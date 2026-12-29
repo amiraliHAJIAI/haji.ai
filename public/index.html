@@ -770,7 +770,10 @@ input:focus,textarea:focus,select:focus {
 
         <div class="history-head">
           <strong>تاریخچه گفتگوها</strong>
-          <button class="icon-btn" onclick="newChat()">＋</button>
+          <div style="display:flex;gap:6px">
+            <button class="icon-btn" onclick="clearChatHistory()" title="حذف همه گفتگوها">🗑</button>
+            <button class="icon-btn" onclick="newChat()" title="گفتگوی جدید">＋</button>
+          </div>
         </div>
 
         <div id="historyList"></div>
@@ -1170,6 +1173,28 @@ function newChat() {
   document.getElementById("historyPanel")
     .classList.remove("open");
 
+}
+
+function clearChatHistory() {
+  if (!chatHistory.length) {
+    alert("تاریخچه گفتگو خالی است.");
+    return;
+  }
+
+  if (!confirm("همه گفتگوهای ذخیره‌شده حذف شوند؟ این کار قابل بازگشت نیست.")) {
+    return;
+  }
+
+  chatHistory = [];
+  localStorage.removeItem("HAJI_CHAT_HISTORY");
+  currentChatId = String(Date.now());
+
+  document.getElementById("messages").innerHTML =
+    '<div class="welcome"><h2>چه چیزی توی ذهنته؟</h2>سؤالت رو بنویس تا با هم شروع کنیم.</div>';
+
+  document.getElementById("chatInput").value = "";
+  renderHistory();
+  alert("تاریخچه گفتگوها پاک شد.");
 }
 
 function renderHistory() {
