@@ -1,10 +1,47 @@
 
 import express from "express";
+import { OAuth2Client } from "google-auth-library";
+
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const app = express();
 
 app.use(express.json({ limit: "10mb" }));
 app.use(express.static("public"));
+
+app.get("/api/config", (req, res) => {
+  res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || null });
+});
+
+app.post("/api/auth/google", async (req, res) => {
+  try {
+    const credential = req.body?.credential;
+    if (!process.env.GOOGLE_CLIENT_ID) {
+      return res.status(503).json({ error: "ورود با گوگل هنوز در تنظیمات سرور فعال نشده است." });
+    }
+    if (!credential || typeof credential !== "string") {
+      return res.status(400).json({ error: "اطلاعات ورود گوگل دریافت نشد." });
+    }
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID
+    });
+    const payload = ticket.getPayload();
+    if (!payload?.sub) return res.status(401).json({ error: "حساب گوگل تأیید نشد." });
+    res.json({
+      success: true,
+      user: {
+        id: payload.sub,
+        name: payload.name || "کاربر گوگل",
+        email: payload.email || "",
+        picture: payload.picture || ""
+      }
+    });
+  } catch (error) {
+    console.error("Google sign-in error:", error.message);
+    res.status(401).json({ error: "ورود با گوگل ناموفق بود. دوباره تلاش کن." });
+  }
+});
 
 app.get("/api/health", (req, res) => {
   res.json({ ok: true, name: "HAJI AI" });
