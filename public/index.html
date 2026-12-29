@@ -1370,9 +1370,12 @@ async function sendMessage() {
   messagesBox.scrollTop = messagesBox.scrollHeight;
 
   let reply = "";
+  const requestController = new AbortController();
+  const requestTimeout = setTimeout(() => requestController.abort(), 100000);
   try {
     const response = await fetch(API_URL.replace(/\/$/, "") + "/api/chat", {
       method: "POST",
+      signal: requestController.signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         provider: selectedProvider,
@@ -1426,9 +1429,13 @@ async function sendMessage() {
     replyBubble.textContent = reply;
     await saveCurrentChat();
   } catch (error) {
-    replyBubble.textContent = (reply ? reply + "\n\n" : "") + "خطا: " + error.message;
+    const message = error.name === "AbortError"
+      ? "پاسخی دریافت نشد؛ زمان انتظار تمام شد. اتصال اینترنت یا سرویس هوش مصنوعی را بررسی کن و دوباره تلاش کن."
+      : error.message;
+    replyBubble.textContent = (reply ? reply + "\n\n" : "") + "خطا: " + message;
     await saveCurrentChat();
   } finally {
+    clearTimeout(requestTimeout);
     button.disabled = false;
     attachButton.disabled = false;
   }
