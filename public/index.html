@@ -1299,31 +1299,70 @@ async function apiRequest(path, data = null) {
 async function sendMessage() {
   const input = document.getElementById("chatInput");
   const button = document.getElementById("sendButton");
-
   const message = input.value.trim();
-  if (!message) return;
+  if (!message || button.disabled) return;
 
   addMessage(message, "user");
   input.value = "";
   input.style.height = "48px";
   button.disabled = true;
 
+  const replyBubble = document.createElement("div");
+  replyBubble.className = "message ai";
+  replyBubble.textContent = "در حال دریافت پاسخ...";
+  const messagesBox = document.getElementById("messages");
+  messagesBox.appendChild(replyBubble);
+  messagesBox.scrollTop = messagesBox.scrollHeight;
+
+  let reply = "";
   try {
-    const result = await apiRequest("/api/chat", {
-      provider: selectedProvider,
-      model: selectedModel,
-      message
+    const response = await fetch(API_URL.replace(/\/$/, "") + "/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: selectedProvider, model: selectedModel, message })
     });
+    if (!response.ok) {
+      let errorData = {};
+      try { errorData = await response.json(); } catch {}
+      throw new Error(errorData.error || errorData.message || "خطای سرور");
+    }
+    if (!response.body) throw new Error("مرورگر از دریافت تدریجی پاسخ پشتیبانی نمی‌کند.");
 
-    const reply = result.reply || result.message;
-
+    replyBubble.textContent = "";
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const events = buffer.split(/\n\n/);
+      buffer = events.pop() || "";
+      for (const eventText of events) {
+        const line = eventText.split(/\r?\n/).find(item => item.startsWith("data:"));
+        if (!line) continue;
+        const event = JSON.parse(line.slice(5).trim());
+        if (event.delta) {
+          reply += event.delta;
+          replyBubble.textContent = reply;
+          messagesBox.scrollTop = messagesBox.scrollHeight;
+        }
+        if (event.error) throw new Error(event.error);
+      }
+    }
+    if (buffer.trim()) {
+      const line = buffer.split(/\r?\n/).find(item => item.startsWith("data:"));
+      if (line) {
+        const event = JSON.parse(line.slice(5).trim());
+        if (event.delta) reply += event.delta;
+        if (event.error) throw new Error(event.error);
+      }
+    }
     if (!reply) throw new Error("پاسخی از سرور دریافت نشد.");
-
-    addMessage(reply, "ai");
+    replyBubble.textContent = reply;
     await saveCurrentChat();
-
   } catch (error) {
-    addMessage("خطا: " + error.message, "ai");
+    replyBubble.textContent = (reply ? reply + "\n\n" : "") + "خطا: " + error.message;
     await saveCurrentChat();
   } finally {
     button.disabled = false;
