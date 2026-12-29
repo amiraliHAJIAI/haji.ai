@@ -770,10 +770,7 @@ input:focus,textarea:focus,select:focus {
 
         <div class="history-head">
           <strong>تاریخچه گفتگوها</strong>
-          <div style="display:flex;gap:6px">
-            <button class="icon-btn" onclick="clearChatHistory()" title="حذف همه گفتگوها">🗑</button>
-            <button class="icon-btn" onclick="newChat()" title="گفتگوی جدید">＋</button>
-          </div>
+          <button class="icon-btn" onclick="newChat()" title="گفتگوی جدید">＋</button>
         </div>
 
         <div id="historyList"></div>
@@ -1200,22 +1197,50 @@ function clearChatHistory() {
 function renderHistory() {
 
   const list = document.getElementById("historyList");
-
   list.innerHTML = "";
 
   chatHistory.slice().reverse().forEach(item => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;gap:5px;margin:4px 0";
 
     const button = document.createElement("button");
-
     button.className = "history-item";
+    button.style.cssText = "flex:1;min-width:0;margin:0";
     button.textContent = item.title;
-
     button.onclick = () => loadChat(item.id);
 
-    list.appendChild(button);
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "icon-btn";
+    deleteButton.type = "button";
+    deleteButton.title = "حذف این گفتگو";
+    deleteButton.textContent = "🗑";
+    deleteButton.style.cssText = "padding:9px;flex-shrink:0";
+    deleteButton.onclick = () => deleteChat(item.id);
 
+    row.appendChild(button);
+    row.appendChild(deleteButton);
+    list.appendChild(row);
   });
 
+}
+
+function deleteChat(id) {
+  const chat = chatHistory.find(item => item.id === id);
+  if (!chat) return;
+
+  if (!confirm("گفتگوی «" + chat.title + "» حذف شود؟")) return;
+
+  chatHistory = chatHistory.filter(item => item.id !== id);
+  localStorage.setItem("HAJI_CHAT_HISTORY", JSON.stringify(chatHistory));
+
+  if (currentChatId === id) {
+    currentChatId = String(Date.now());
+    document.getElementById("messages").innerHTML =
+      '<div class="welcome"><h2>چه چیزی توی ذهنته؟</h2>سؤالت رو بنویس تا با هم شروع کنیم.</div>';
+    document.getElementById("chatInput").value = "";
+  }
+
+  renderHistory();
 }
 
   function saveCurrentChat() {
