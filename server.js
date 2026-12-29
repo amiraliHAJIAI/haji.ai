@@ -96,13 +96,18 @@ app.post("/api/chat", async (req, res) => {
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 90000);
+    // Stop the provider request if the browser disconnects.
+    res.on("close", () => {
+      if (!res.writableEnded) controller.abort();
+      clearTimeout(timeout);
+    });
     let upstream;
     try {
       upstream = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
     } catch (error) {
       clearTimeout(timeout);
       console.error("Chat upstream connection failed after", Date.now() - requestStartedAt, "ms:", error.message);
-      sendEvent({ error: error.name === "AbortError" ? "اتصال به سرویس هوش مصنوعی بیش از ۴۵ ثانیه طول کشید. لطفاً دوباره تلاش کن." : "سرور نتوانست به سرویس هوش مصنوعی وصل شود: " + error.message });
+      sendEvent({ error: error.name === "AbortError" ? "اتصال به سرویس هوش مصنوعی بیش از ۹۰ ثانیه طول کشید. لطفاً دوباره تلاش کن." : "سرور نتوانست به سرویس هوش مصنوعی وصل شود: " + error.message });
       res.end();
       return;
     }
@@ -150,19 +155,32 @@ app.post("/api/chat", async (req, res) => {
     };
 
     let firstChunkLogged = false;
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (!firstChunkLogged) {
-        firstChunkLogged = true;
-        console.log("Chat first upstream chunk received in", Date.now() - requestStartedAt, "ms");
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (!firstChunkLogged) {
+          firstChunkLogged = true;
+          console.log("Chat first upstream chunk received in", Date.now() - requestStartedAt, "ms");
+        }
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || "";
+        lines.forEach(handleLine);
       }
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split(/\r?\n/);
-      buffer = lines.pop() || "";
-      lines.forEach(handleLine);
+      buffer += decoder.decode();
+      if (buffer) handleLine(buffer);
+    } catch (streamError) {
+      clearTimeout(timeout);
+      console.error("Chat stream read failed after", Date.now() - requestStartedAt, "ms:", streamError.message);
+      if (!res.destroyed) {
+        sendEvent({ error: streamError.name === "AbortError"
+          ? "پاسخ سرویس بیش از ۹۰ ثانیه طول کشید و اتصال متوقف شد. دوباره تلاش کن."
+          : "دریافت پاسخ از سرویس قطع شد: " + streamError.message });
+        res.end();
+      }
+      return;
     }
-    if (buffer) handleLine(buffer);
     clearTimeout(timeout);
     console.log("Chat stream completed in", Date.now() - requestStartedAt, "ms; text received:", receivedText, "; finish reason:", upstreamFinishReason, "; block reason:", upstreamBlockReason);
     if (!receivedText) {
