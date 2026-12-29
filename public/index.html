@@ -702,12 +702,6 @@ input:focus,textarea:focus,select:focus {
         <small>ساخت ویدیو با هوش مصنوعی</small>
       </button>
 
-      <button class="tool-card" onclick="showSettings()">
-        <span class="tool-icon">⚙️</span>
-        <strong>تنظیمات API</strong>
-        <small>مدیریت آدرس سرور و آزمایش اتصال</small>
-      </button>
-
     </div>
 
     <div class="footer-note">
@@ -905,53 +899,6 @@ input:focus,textarea:focus,select:focus {
 </section>
 
 
-<!-- تنظیمات API -->
-
-<section id="settingsScreen" class="screen">
-  <div class="settings-screen">
-
-    <button class="back-btn" onclick="goHome()">
-      ← بازگشت به صفحه اصلی
-    </button>
-
-    <h1>تنظیمات API</h1>
-    <p class="muted">اتصال HAJI AI به سرور</p>
-
-    <div class="card">
-
-      <h3>اتصال به سرور هوش مصنوعی</h3>
-
-      <input
-        id="apiUrl"
-        placeholder="آدرس سرور آنلاین"
-      >
-
-      <button class="primary" onclick="saveSettings()">
-        ذخیره تنظیمات
-      </button>
-
-      <button
-        class="back-btn"
-        style="margin-right:7px"
-        onclick="testConnection()"
-      >
-        آزمایش اتصال
-      </button>
-
-      <p id="settingsMessage" class="muted">
-        آدرس بک‌اند را اینجا وارد کن.
-        کلیدهای API باید در سرور نگهداری شوند.
-      </p>
-
-      <div class="status" id="connectionStatus">
-        ✦ HAJI AI آماده است
-      </div>
-
-    </div>
-  </div>
-</section>
-
-
 <script>
 
 // ورود با حساب گوگل
@@ -1036,10 +983,8 @@ function signOutGoogle() {
 
 // تنظیمات اولیه
 
-let API_URL =
-  localStorage.getItem("HAJI_API_URL") || "";
-
-document.getElementById("apiUrl").value = API_URL;
+// سرور و رابط کاربری روی یک دامنه اجرا می‌شوند؛ نیازی به واردکردن آدرس نیست.
+const API_URL = window.location.origin;
 
 let googleClientId = null;
 let signedInUser = null;
@@ -1064,8 +1009,7 @@ const screens = [
   "pickerScreen",
   "chatScreen",
   "imageScreen",
-  "videoScreen",
-  "settingsScreen"
+  "videoScreen"
 ];
 
 function showScreen(id) {
@@ -1423,10 +1367,6 @@ function handleChatKey(event) {
 }
 
 async function apiRequest(path, data = null) {
-  if (!API_URL) {
-    throw new Error("ابتدا آدرس سرور را در تنظیمات وارد کن.");
-  }
-
   const response = await fetch(
     API_URL.replace(/\/$/, "") + path,
     {
@@ -1478,49 +1418,6 @@ async function sendMessage() {
     button.disabled = false;
   }
 }
-
-function showSettings() {
-  document.getElementById("apiUrl").value = API_URL;
-  showScreen("settingsScreen");
-}
-
-function saveSettings() {
-  API_URL = document.getElementById("apiUrl").value.trim().replace(/\/$/, "");
-
-  localStorage.setItem("HAJI_API_URL", API_URL);
-
-  document.getElementById("settingsMessage").textContent =
-    "تنظیمات با موفقیت ذخیره شد.";
-}
-
-async function testConnection() {
-  const status = document.getElementById("connectionStatus");
-
-  if (!API_URL) {
-    status.textContent = "ابتدا آدرس سرور را وارد کن.";
-    return;
-  }
-
-  status.textContent = "در حال آزمایش اتصال...";
-
-  try {
-    const response = await fetch(
-      API_URL.replace(/\/$/, "") + "/api/health"
-    );
-
-    if (!response.ok) throw new Error("سرور پاسخ مناسبی نداد.");
-
-    const result = await response.json();
-
-    status.textContent = result.ok
-      ? "اتصال برقرار است ✓"
-      : "سرور در دسترس است، اما وضعیت آن تأیید نشد.";
-
-  } catch (error) {
-    status.textContent = "خطا در اتصال: " + error.message;
-  }
-}
-
 
 const IMAGE_DB_NAME = "HAJI_AI_IMAGE_HISTORY";
 const IMAGE_STORE_NAME = "images";
