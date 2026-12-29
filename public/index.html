@@ -957,7 +957,7 @@ input:focus,textarea:focus,select:focus {
 // ورود با حساب گوگل
 async function loadGoogleConfig() {
   try {
-    const base = (API_URL || window.location.origin).replace(/\\/$/, "");
+    const base = (API_URL || window.location.origin).replace(/\/$/, "");
     const response = await fetch(base + "/api/config");
     const config = await response.json();
     googleClientId = config.googleClientId || null;
@@ -1011,7 +1011,7 @@ function startGoogleSignIn() {
 
 async function handleGoogleCredential(response) {
   try {
-    const base = (API_URL || window.location.origin).replace(/\\/$/, "");
+    const base = (API_URL || window.location.origin).replace(/\/$/, "");
     const result = await fetch(base + "/api/auth/google", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1034,21 +1034,20 @@ function signOutGoogle() {
   updateAccountUI();
 }
 
-try {
-  signedInUser = JSON.parse(localStorage.getItem("HAJI_GOOGLE_USER") || "null");
-} catch (_) { signedInUser = null; }
-
 // تنظیمات اولیه
 
 let API_URL =
   localStorage.getItem("HAJI_API_URL") || "";
 
 document.getElementById("apiUrl").value = API_URL;
-loadGoogleConfig();
-updateAccountUI();
 
 let googleClientId = null;
 let signedInUser = null;
+try {
+  signedInUser = JSON.parse(localStorage.getItem("HAJI_GOOGLE_USER") || "null");
+} catch (_) { signedInUser = null; }
+loadGoogleConfig();
+updateAccountUI();
 
 let currentTool = "chat";
 let selectedProvider = "gemini";
