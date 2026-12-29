@@ -947,9 +947,9 @@ function openLogin() {
 }
 
 async function sendPhoneCode() {
- const phone = document.getElementById("phoneNumber").value.trim().replace(/[\\s()-]/g, "");
+  const phone = document.getElementById("phoneNumber").value.trim().replace(/[^0-9+]/g, "");
  const status = document.getElementById("loginStatus");
- if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) {
+  if (!/^\+[0-9]{8,15}$/.test(phone)) {
   status.textContent = "شماره را با کد کشور وارد کن؛ مانند +989123456789";
   return;
  }
@@ -974,7 +974,7 @@ async function sendPhoneCode() {
 async function verifyPhoneCode() {
  const code = document.getElementById("smsCode").value.trim();
  const status = document.getElementById("loginStatus");
- if (!/^\\d{6}$/.test(code)) { status.textContent = "کد ۶ رقمی را وارد کن."; return; }
+  if (!/^[0-9]{6}$/.test(code)) { status.textContent = "کد ۶ رقمی را وارد کن."; return; }
  try {
   if (!phoneConfirmation) throw new Error("ابتدا کد تأیید را درخواست کن.");
   const result = await phoneConfirmation.confirm(code);
