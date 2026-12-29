@@ -2,7 +2,7 @@
 import express from "express";
 const app = express();
 
-app.use(express.json({ limit: "10mb" }));
+app.use(express.json({ limit: "25mb" }));
 app.use(express.static("public"));
 
 app.get("/api/config", (req, res) => {
@@ -21,8 +21,11 @@ app.get("/api/health", (req, res) => {
 
 // چت هوشمند با ارسال تدریجی پاسخ (Streaming)
 app.post("/api/chat", async (req, res) => {
-  const { provider, model, message } = req.body || {};
-  if (typeof message !== "string" || !message.trim()) return res.status(400).json({ error: "پیام خالی است." });
+  const { provider, model, message, attachments = [] } = req.body || {};
+  if (typeof message !== "string" || (!message.trim() && !attachments.length)) return res.status(400).json({ error: "پیام یا فایل را وارد کن." });
+  if (!Array.isArray(attachments) || attachments.length > 3) return res.status(400).json({ error: "حداکثر ۳ فایل را می‌توانی هم‌زمان بفرستی." });
+  if (attachments.some(file => !file || typeof file.data !== "string" || !/^(image|video)\//.test(file.mimeType || ""))) return res.status(400).json({ error: "فقط فایل عکس و ویدیو پشتیبانی می‌شود." });
+  if (attachments.some(file => file.data.length > 21 * 1024 * 1024)) return res.status(413).json({ error: "حجم فایل بیش از حد مجاز است." });
   const sendEvent = payload => { if (!res.destroyed) res.write("data: " + JSON.stringify(payload) + "\n\n"); };
   try {
     let url, headers, body;
@@ -43,7 +46,39 @@ app.post("/api/chat", async (req, res) => {
       if (!key) return res.status(500).json({ error: "کلید Gemini در سرور تنظیم نشده است." });
       url = `https://generativelanguage.googleapis.com/v1beta/models/${model || "gemini-3.5-flash-lite"}:streamGenerateContent?alt=sse&key=${key}`;
       headers = { "Content-Type": "application/json" };
-      body = { contents: [{ parts: [{ text: message }] }] };
+      const parts = [{ text: message || "لطفاً فایل پیوست‌شده را بررسی و توضیح بده." }];
+      for (const file of attachments) {
+        const bytes = Buffer.from(file.data, "base64");
+        if ((file.mimeType || "").startsWith("image/")) {
+          parts.push({ inline_data: { mime_type: file.mimeType, data: file.data } });
+        } else if ((file.mimeType || "").startsWith("video/")) {
+          const startUpload = await fetch("https://generativelanguage.googleapis.com/upload/v1beta/files?key=" + key, {
+            method: "POST",
+            headers: {
+              "X-Goog-Upload-Protocol": "resumable",
+              "X-Goog-Upload-Command": "start",
+              "X-Goog-Upload-Header-Content-Length": String(bytes.length),
+              "X-Goog-Upload-Header-Content-Type": file.mimeType,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ file: { display_name: String(file.name || "video").slice(0, 100) } })
+          });
+          if (!startUpload.ok) throw new Error("آماده‌سازی ویدیو ناموفق بود: " + await startUpload.text());
+          const uploadUrl = startUpload.headers.get("x-goog-upload-url");
+          if (!uploadUrl) throw new Error("نشانی بارگذاری ویدیو دریافت نشد.");
+          const uploaded = await fetch(uploadUrl, {
+            method: "POST",
+            headers: { "Content-Length": String(bytes.length), "X-Goog-Upload-Offset": "0", "X-Goog-Upload-Command": "upload, finalize", "Content-Type": file.mimeType },
+            body: bytes
+          });
+          if (!uploaded.ok) throw new Error("بارگذاری ویدیو ناموفق بود: " + await uploaded.text());
+          const uploadedData = await uploaded.json();
+          const fileUri = uploadedData.file?.uri;
+          if (!fileUri) throw new Error("فایل ویدیو توسط سرویس پذیرفته نشد.");
+          parts.push({ file_data: { mime_type: file.mimeType, file_uri: fileUri } });
+        }
+      }
+      body = { contents: [{ parts }] };
     } else if (provider === "anthropic") {
       url = "https://api.anthropic.com/v1/messages";
       headers = { "Content-Type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" };
