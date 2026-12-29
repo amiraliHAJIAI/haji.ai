@@ -962,6 +962,10 @@ function updateGoogleAccountUI(user) {
  if (user) {
   area.innerHTML = '<span class="account-user"></span><button class="account-signout" type="button" onclick="signOutGoogle()">خروج</button>';
   area.querySelector(".account-user").textContent = user.displayName || user.email || "حساب گوگل";
+  // پس از ورود موفق، کاربر را از صفحه ورود به صفحه اصلی برگردان.
+  showScreen("homeScreen");
+  const status = document.getElementById("loginStatus");
+  if (status) status.textContent = "ورود موفق بود؛ خوش آمدی " + (user.displayName || user.email || "");
  } else {
   area.innerHTML = '<button class="login-open-btn" type="button" onclick="openLogin()">ورود</button>';
  }
