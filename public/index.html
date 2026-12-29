@@ -661,7 +661,7 @@ input:focus,textarea:focus,select:focus {
 
 <!-- صفحه اصلی -->
 
-<section id="homeScreen" class="screen active">
+<section id="homeScreen" class="screen">
   <div class="home-wrap">
 
     <div class="topbar">
@@ -711,7 +711,7 @@ input:focus,textarea:focus,select:focus {
 
 
 <!-- ورود با حساب گوگل -->
-<section id="loginScreen" class="screen">
+<section id="loginScreen" class="screen active">
  <div class="simple-screen">
   <button class="back-btn" onclick="goHome()">← بازگشت</button>
   <div class="card">
@@ -915,6 +915,8 @@ input:focus,textarea:focus,select:focus {
 // ورود با حساب گوگل از طریق Firebase Authentication
 let firebaseAuth = null;
 let firebaseInitPromise = null;
+let currentGoogleUser = null;
+let googleAuthReady = false;
 
 async function initGoogleAuth() {
  if (firebaseAuth) return firebaseAuth;
@@ -934,7 +936,11 @@ async function initGoogleAuth() {
   firebaseAuth = firebase.auth();
   firebaseAuth.languageCode = "fa";
 
-  firebaseAuth.onAuthStateChanged(updateGoogleAccountUI);
+  firebaseAuth.onAuthStateChanged(user => {
+   currentGoogleUser = user || null;
+   googleAuthReady = true;
+   updateGoogleAccountUI(user);
+  });
 
   try {
    await firebaseAuth.getRedirectResult();
@@ -957,17 +963,20 @@ async function initGoogleAuth() {
 
 function updateGoogleAccountUI(user) {
  const area = document.getElementById("accountArea");
- if (!area) return;
-
+ if (area) {
+  if (user) {
+   area.innerHTML = '<span class="account-user"></span><button class="account-signout" type="button" onclick="signOutGoogle()">خروج</button>';
+   area.querySelector(".account-user").textContent = user.displayName || user.email || "حساب گوگل";
+  } else {
+   area.innerHTML = '<button class="login-open-btn" type="button" onclick="openLogin()">ورود</button>';
+  }
+ }
  if (user) {
-  area.innerHTML = '<span class="account-user"></span><button class="account-signout" type="button" onclick="signOutGoogle()">خروج</button>';
-  area.querySelector(".account-user").textContent = user.displayName || user.email || "حساب گوگل";
-  // پس از ورود موفق، کاربر را از صفحه ورود به صفحه اصلی برگردان.
-  showScreen("homeScreen");
+  showScreen("homeScreen", true);
   const status = document.getElementById("loginStatus");
   if (status) status.textContent = "ورود موفق بود؛ خوش آمدی " + (user.displayName || user.email || "");
- } else {
-  area.innerHTML = '<button class="login-open-btn" type="button" onclick="openLogin()">ورود</button>';
+ } else if (googleAuthReady) {
+  showScreen("loginScreen", true);
  }
 }
 
@@ -980,19 +989,22 @@ function openLogin() {
 async function signInWithGoogle() {
  const button = document.getElementById("googleLoginButton");
  const status = document.getElementById("loginStatus");
-
  try {
   if (button) {
    button.disabled = true;
    button.textContent = "در حال اتصال به گوگل...";
   }
-
   const auth = await initGoogleAuth();
   const provider = new firebase.auth.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
-  await auth.signInWithRedirect(provider);
+  // Popup از گیرکردن برگشت redirect در برخی مرورگرهای موبایل جلوگیری می‌کند.
+  const result = await auth.signInWithPopup(provider);
+  currentGoogleUser = result.user || auth.currentUser;
+  if (currentGoogleUser) updateGoogleAccountUI(currentGoogleUser);
  } catch (error) {
-  if (status) status.textContent = "ورود با گوگل ناموفق بود: " + (error.message || "خطای نامشخص");
+  console.error("Google sign-in error:", error);
+  if (status) status.textContent = "ورود انجام نشد (" + (error.code || "unknown") + "): " + (error.message || "خطای نامشخص");
+ } finally {
   if (button) {
    button.disabled = false;
    button.textContent = "ورود با حساب گوگل";
@@ -1035,7 +1047,11 @@ const screens = [
   "loginScreen"
 ];
 
-function showScreen(id) {
+function showScreen(id, authBypass = false) {
+  // هیچ بخشی از برنامه به کاربرِ واردنشده نمایش داده نمی‌شود.
+  if (!authBypass && id !== "loginScreen" && !currentGoogleUser) {
+    id = "loginScreen";
+  }
   screens.forEach(screen => {
     document.getElementById(screen)
       .classList.toggle("active", screen === id);
