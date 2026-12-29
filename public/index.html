@@ -12,6 +12,7 @@
 <title>HAJI AI</title>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
 <style>
 :root {
@@ -914,6 +915,7 @@ input:focus,textarea:focus,select:focus {
 
 // ورود با حساب گوگل از طریق Firebase Authentication
 let firebaseAuth = null;
+let firebaseDb = null;
 let firebaseInitPromise = null;
 let currentGoogleUser = null;
 let googleAuthReady = false;
@@ -935,11 +937,24 @@ async function initGoogleAuth() {
   if (!firebase.apps.length) firebase.initializeApp(config.firebase);
   firebaseAuth = firebase.auth();
   firebaseAuth.languageCode = "fa";
+  // نشست ورود روی همین دستگاه/مرورگر باقی می‌ماند.
+  await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+  firebaseDb = firebase.firestore();
 
   firebaseAuth.onAuthStateChanged(user => {
    currentGoogleUser = user || null;
    googleAuthReady = true;
    updateGoogleAccountUI(user);
+   if (user) {
+    syncChatHistoryForUser(user).catch(error => {
+     console.error("Cloud chat sync:", error);
+     const status = document.getElementById("loginStatus");
+     if (status) status.textContent = "ورود انجام شد؛ ذخیره ابری چت‌ها آماده نیست: " + error.message;
+    });
+   } else {
+    chatHistory = [];
+    renderHistory();
+   }
   });
 
   try {
@@ -1261,6 +1276,16 @@ function clearChatHistory() {
 
   chatHistory = [];
   localStorage.removeItem("HAJI_CHAT_HISTORY");
+  if (currentGoogleUser && firebaseDb) {
+    try {
+      const snapshot = await userChatsRef(currentGoogleUser.uid).get();
+      const batch = firebaseDb.batch();
+      snapshot.docs.forEach(doc => batch.delete(doc.ref));
+      await batch.commit();
+    } catch (error) {
+      alert("پاک‌کردن ابری تاریخچه ناموفق بود: " + error.message);
+    }
+  }
   currentChatId = String(Date.now());
 
   document.getElementById("messages").innerHTML =
@@ -1301,7 +1326,7 @@ function renderHistory() {
 
 }
 
-function deleteChat(id) {
+async function deleteChat(id) {
   const chat = chatHistory.find(item => item.id === id);
   if (!chat) return;
 
@@ -1309,6 +1334,13 @@ function deleteChat(id) {
 
   chatHistory = chatHistory.filter(item => item.id !== id);
   localStorage.setItem("HAJI_CHAT_HISTORY", JSON.stringify(chatHistory));
+  if (currentGoogleUser && firebaseDb) {
+    try {
+      await userChatsRef(currentGoogleUser.uid).doc(String(id)).delete();
+    } catch (error) {
+      alert("گفتگو از این دستگاه حذف شد، اما حذف ابری ناموفق بود: " + error.message);
+    }
+  }
 
   if (currentChatId === id) {
     currentChatId = String(Date.now());
@@ -1320,7 +1352,7 @@ function deleteChat(id) {
   renderHistory();
 }
 
-  function saveCurrentChat() {
+  async function saveCurrentChat() {
   const nodes = [
     ...document.querySelectorAll("#messages .message")
   ];
@@ -1360,6 +1392,39 @@ function deleteChat(id) {
     JSON.stringify(chatHistory)
   );
 
+  renderHistory();
+  if (currentGoogleUser && firebaseDb) {
+    userChatsRef(currentGoogleUser.uid).doc(String(chatData.id)).set(chatData)
+      .catch(error => {
+        console.error("Cloud save failed:", error);
+        const status = document.getElementById("loginStatus");
+        if (status) status.textContent = "ذخیره روی دستگاه انجام شد، اما ذخیره ابری ناموفق بود: " + error.message;
+      });
+  }
+}
+
+function userChatsRef(uid) {
+  return firebaseDb.collection("users").doc(uid).collection("chats");
+}
+
+async function syncChatHistoryForUser(user) {
+  if (!firebaseDb || !user) return;
+  const ref = userChatsRef(user.uid);
+  const snapshot = await ref.get();
+  const cloudChats = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+
+  // اگر حساب هنوز چت ابری ندارد، گفتگوهای قدیمی همین مرورگر را یک‌بار منتقل کن.
+  if (!cloudChats.length && chatHistory.length) {
+    const batch = firebaseDb.batch();
+    chatHistory.forEach(chat => {
+      if (chat && chat.id != null) batch.set(ref.doc(String(chat.id)), chat);
+    });
+    await batch.commit();
+  } else {
+    chatHistory = cloudChats.sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }
+
+  localStorage.setItem("HAJI_CHAT_HISTORY", JSON.stringify(chatHistory));
   renderHistory();
 }
 
@@ -1448,11 +1513,11 @@ async function sendMessage() {
     if (!reply) throw new Error("پاسخی از سرور دریافت نشد.");
 
     addMessage(reply, "ai");
-    saveCurrentChat();
+    await saveCurrentChat();
 
   } catch (error) {
     addMessage("خطا: " + error.message, "ai");
-    saveCurrentChat();
+    await saveCurrentChat();
   } finally {
     button.disabled = false;
   }
