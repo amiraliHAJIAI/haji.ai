@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="HAJI AI">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>HAJI AI</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 
 <style>
 :root {
@@ -77,6 +78,11 @@ button { cursor:pointer; }
   padding:25px 20px;
 }
 
+.account-area { display:flex; align-items:center; gap:9px; }
+.google-signin-btn { border:1px solid #ffffff30; border-radius:12px; padding:10px 13px; background:#fff; color:#222; font-weight:bold; }
+.google-user { display:flex; align-items:center; gap:8px; color:var(--text); font-size:12px; }
+.google-user img { width:32px; height:32px; border-radius:50%; }
+.google-signout { border:1px solid var(--border); border-radius:10px; padding:7px 9px; color:var(--text); background:#ffffff0b; }
 .topbar {
   display:flex;
   align-items:center;
@@ -664,7 +670,7 @@ input:focus,textarea:focus,select:focus {
       <div class="brand">
         <span class="brand-mark">✦</span>HAJI AI
       </div>
-      <span class="eyebrow">YOUR AI SPACE</span>
+      <div class="account-area" id="accountArea"><button class="google-signin-btn" id="googleSignInButton" type="button" onclick="startGoogleSignIn()">ورود با Google</button></div>
     </div>
 
     <div class="hero">
@@ -948,12 +954,101 @@ input:focus,textarea:focus,select:focus {
 
 <script>
 
+// ورود با حساب گوگل
+async function loadGoogleConfig() {
+  try {
+    const base = (API_URL || window.location.origin).replace(/\\/$/, "");
+    const response = await fetch(base + "/api/config");
+    const config = await response.json();
+    googleClientId = config.googleClientId || null;
+    updateAccountUI();
+  } catch (error) {
+    console.warn("Google config:", error);
+  }
+}
+
+function updateAccountUI() {
+  const area = document.getElementById("accountArea");
+  if (!area) return;
+  if (signedInUser) {
+    area.innerHTML = "";
+    const user = document.createElement("div");
+    user.className = "google-user";
+    if (signedInUser.picture) {
+      const img = document.createElement("img");
+      img.src = signedInUser.picture;
+      img.alt = "";
+      user.appendChild(img);
+    }
+    const name = document.createElement("span");
+    name.textContent = signedInUser.name || signedInUser.email;
+    user.appendChild(name);
+    const out = document.createElement("button");
+    out.className = "google-signout";
+    out.textContent = "خروج";
+    out.onclick = signOutGoogle;
+    area.append(user, out);
+  } else {
+    area.innerHTML = '<button class="google-signin-btn" id="googleSignInButton" type="button" onclick="startGoogleSignIn()">ورود با Google</button>';
+  }
+}
+
+function startGoogleSignIn() {
+  if (!googleClientId) {
+    alert("برای فعال‌شدن ورود گوگل، ابتدا GOOGLE_CLIENT_ID را در تنظیمات Render قرار بده.");
+    return;
+  }
+  if (!window.google?.accounts?.id) {
+    alert("سرویس ورود گوگل هنوز بارگذاری نشده؛ چند لحظه دیگر دوباره تلاش کن.");
+    return;
+  }
+  window.google.accounts.id.initialize({
+    client_id: googleClientId,
+    callback: handleGoogleCredential
+  });
+  window.google.accounts.id.prompt();
+}
+
+async function handleGoogleCredential(response) {
+  try {
+    const base = (API_URL || window.location.origin).replace(/\\/$/, "");
+    const result = await fetch(base + "/api/auth/google", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ credential: response.credential })
+    });
+    const data = await result.json();
+    if (!result.ok) throw new Error(data.error || "تأیید حساب انجام نشد.");
+    signedInUser = data.user;
+    localStorage.setItem("HAJI_GOOGLE_USER", JSON.stringify(signedInUser));
+    updateAccountUI();
+  } catch (error) {
+    alert("ورود ناموفق بود: " + error.message);
+  }
+}
+
+function signOutGoogle() {
+  signedInUser = null;
+  localStorage.removeItem("HAJI_GOOGLE_USER");
+  if (window.google?.accounts?.id) window.google.accounts.id.disableAutoSelect();
+  updateAccountUI();
+}
+
+try {
+  signedInUser = JSON.parse(localStorage.getItem("HAJI_GOOGLE_USER") || "null");
+} catch (_) { signedInUser = null; }
+
 // تنظیمات اولیه
 
 let API_URL =
   localStorage.getItem("HAJI_API_URL") || "";
 
 document.getElementById("apiUrl").value = API_URL;
+loadGoogleConfig();
+updateAccountUI();
+
+let googleClientId = null;
+let signedInUser = null;
 
 let currentTool = "chat";
 let selectedProvider = "gemini";
