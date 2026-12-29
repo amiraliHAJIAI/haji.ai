@@ -996,13 +996,8 @@ function backToPhone() {
 // سرور و رابط کاربری روی یک دامنه اجرا می‌شوند؛ نیازی به واردکردن آدرس نیست.
 const API_URL = window.location.origin;
 
-let googleClientId = null;
-let signedInUser = null;
-try {
-  signedInUser = JSON.parse(localStorage.getItem("HAJI_GOOGLE_USER") || "null");
-} catch (_) { signedInUser = null; }
-loadGoogleConfig();
-updateAccountUI();
+// Firebase restores the signed-in phone account automatically on this device.
+
 
 let currentTool = "chat";
 let selectedProvider = "gemini";
