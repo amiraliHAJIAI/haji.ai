@@ -10,7 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="HAJI AI">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>HAJI AI</title>
-<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 
 <style>
 :root {
@@ -79,10 +80,7 @@ button { cursor:pointer; }
 }
 
 .account-area { display:flex; align-items:center; gap:9px; }
-.google-signin-btn { border:1px solid #ffffff30; border-radius:12px; padding:10px 13px; background:#fff; color:#222; font-weight:bold; }
-.google-user { display:flex; align-items:center; gap:8px; color:var(--text); font-size:12px; }
-.google-user img { width:32px; height:32px; border-radius:50%; }
-.google-signout { border:1px solid var(--border); border-radius:10px; padding:7px 9px; color:var(--text); background:#ffffff0b; }
+.login-open-btn { border:0; border-radius:12px; padding:10px 18px; background:linear-gradient(110deg,#8055ed,#bd65e9); color:#fff; font-weight:bold; }
 .topbar {
   display:flex;
   align-items:center;
@@ -670,7 +668,7 @@ input:focus,textarea:focus,select:focus {
       <div class="brand">
         <span class="brand-mark">✦</span>HAJI AI
       </div>
-      <div class="account-area" id="accountArea"><button class="google-signin-btn" id="googleSignInButton" type="button" onclick="startGoogleSignIn()">ورود با Google</button></div>
+      <div class="account-area"><button class="login-open-btn" type="button" onclick="openLogin()">ورود</button></div>
     </div>
 
     <div class="hero">
@@ -711,6 +709,28 @@ input:focus,textarea:focus,select:focus {
   </div>
 </section>
 
+
+<!-- ورود با شماره موبایل -->
+<section id="loginScreen" class="screen">
+ <div class="simple-screen">
+  <button class="back-btn" onclick="goHome()">← بازگشت</button>
+  <div class="card">
+   <h1>ورود به HAJI AI</h1>
+   <p class="muted">شماره موبایلت را وارد کن تا کد تأیید برایت پیامک شود.</p>
+   <div id="phoneStep">
+    <input id="phoneNumber" type="tel" inputmode="tel" autocomplete="tel" placeholder="مثلاً +989123456789" dir="ltr">
+    <div id="recaptcha-container"></div>
+    <button class="primary" id="sendCodeButton" onclick="sendPhoneCode()">ارسال کد تأیید</button>
+   </div>
+   <div id="codeStep" class="hidden">
+    <input id="smsCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="کد ۶ رقمی پیامک‌شده" dir="ltr">
+    <button class="primary" id="verifyCodeButton" onclick="verifyPhoneCode()">تأیید و ورود</button>
+    <button class="back-btn" onclick="backToPhone()">تغییر شماره</button>
+   </div>
+   <p id="loginStatus" class="muted" aria-live="polite"></p>
+  </div>
+ </div>
+</section>
 
 <!-- انتخاب مدل -->
 
@@ -901,84 +921,74 @@ input:focus,textarea:focus,select:focus {
 
 <script>
 
-// ورود با حساب گوگل
-async function loadGoogleConfig() {
-  try {
-    const base = (API_URL || window.location.origin).replace(/\/$/, "");
-    const response = await fetch(base + "/api/config");
-    const config = await response.json();
-    googleClientId = config.googleClientId || null;
-    updateAccountUI();
-  } catch (error) {
-    console.warn("Google config:", error);
+// ورود با شماره موبایل از طریق Firebase Authentication
+let firebaseAuth = null;
+let phoneConfirmation = null;
+let recaptchaVerifier = null;
+
+async function initPhoneAuth() {
+ try {
+  const response = await fetch("/api/config");
+  const config = await response.json();
+  if (!config.firebase?.apiKey || !config.firebase?.projectId || !config.firebase?.appId) {
+   document.getElementById("loginStatus").textContent = "ورود پیامکی هنوز در تنظیمات سرور فعال نشده است.";
+   return;
   }
+  if (!firebase.apps.length) firebase.initializeApp(config.firebase);
+  firebaseAuth = firebase.auth();
+  firebaseAuth.languageCode = "fa";
+ } catch (error) { console.error("Firebase config:", error); }
 }
 
-function updateAccountUI() {
-  const area = document.getElementById("accountArea");
-  if (!area) return;
-  if (signedInUser) {
-    area.innerHTML = "";
-    const user = document.createElement("div");
-    user.className = "google-user";
-    if (signedInUser.picture) {
-      const img = document.createElement("img");
-      img.src = signedInUser.picture;
-      img.alt = "";
-      user.appendChild(img);
-    }
-    const name = document.createElement("span");
-    name.textContent = signedInUser.name || signedInUser.email;
-    user.appendChild(name);
-    const out = document.createElement("button");
-    out.className = "google-signout";
-    out.textContent = "خروج";
-    out.onclick = signOutGoogle;
-    area.append(user, out);
-  } else {
-    area.innerHTML = '<button class="google-signin-btn" id="googleSignInButton" type="button" onclick="startGoogleSignIn()">ورود با Google</button>';
-  }
+function openLogin() {
+ showScreen("loginScreen");
+ document.getElementById("loginStatus").textContent = "";
+ initPhoneAuth();
 }
 
-function startGoogleSignIn() {
-  if (!googleClientId) {
-    alert("برای فعال‌شدن ورود گوگل، ابتدا GOOGLE_CLIENT_ID را در تنظیمات Render قرار بده.");
-    return;
+async function sendPhoneCode() {
+ const phone = document.getElementById("phoneNumber").value.trim().replace(/[\\s()-]/g, "");
+ const status = document.getElementById("loginStatus");
+ if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) {
+  status.textContent = "شماره را با کد کشور وارد کن؛ مانند +989123456789";
+  return;
+ }
+ try {
+  await initPhoneAuth();
+  if (!firebaseAuth) throw new Error("تنظیمات Firebase هنوز کامل نشده است.");
+  document.getElementById("sendCodeButton").disabled = true;
+  if (!recaptchaVerifier) {
+   recaptchaVerifier = new firebase.auth.RecaptchaVerifier("recaptcha-container", {size:"normal"});
+   await recaptchaVerifier.render();
   }
-  if (!window.google?.accounts?.id) {
-    alert("سرویس ورود گوگل هنوز بارگذاری نشده؛ چند لحظه دیگر دوباره تلاش کن.");
-    return;
-  }
-  window.google.accounts.id.initialize({
-    client_id: googleClientId,
-    callback: handleGoogleCredential
-  });
-  window.google.accounts.id.prompt();
+  phoneConfirmation = await firebaseAuth.signInWithPhoneNumber(phone, recaptchaVerifier);
+  document.getElementById("phoneStep").classList.add("hidden");
+  document.getElementById("codeStep").classList.remove("hidden");
+  status.textContent = "کد تأیید ارسال شد.";
+ } catch (error) {
+  status.textContent = "ارسال کد ناموفق بود: " + (error.message || "خطای نامشخص");
+  if (recaptchaVerifier) { try { await recaptchaVerifier.clear(); } catch (_) {} recaptchaVerifier = null; }
+ } finally { document.getElementById("sendCodeButton").disabled = false; }
 }
 
-async function handleGoogleCredential(response) {
-  try {
-    const base = (API_URL || window.location.origin).replace(/\/$/, "");
-    const result = await fetch(base + "/api/auth/google", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ credential: response.credential })
-    });
-    const data = await result.json();
-    if (!result.ok) throw new Error(data.error || "تأیید حساب انجام نشد.");
-    signedInUser = data.user;
-    localStorage.setItem("HAJI_GOOGLE_USER", JSON.stringify(signedInUser));
-    updateAccountUI();
-  } catch (error) {
-    alert("ورود ناموفق بود: " + error.message);
-  }
+async function verifyPhoneCode() {
+ const code = document.getElementById("smsCode").value.trim();
+ const status = document.getElementById("loginStatus");
+ if (!/^\\d{6}$/.test(code)) { status.textContent = "کد ۶ رقمی را وارد کن."; return; }
+ try {
+  if (!phoneConfirmation) throw new Error("ابتدا کد تأیید را درخواست کن.");
+  const result = await phoneConfirmation.confirm(code);
+  localStorage.setItem("HAJI_PHONE_USER", JSON.stringify({uid:result.user.uid, phoneNumber:result.user.phoneNumber}));
+  status.textContent = "ورود با موفقیت انجام شد.";
+  setTimeout(goHome, 700);
+ } catch (_) { status.textContent = "کد تأیید نامعتبر است یا منقضی شده."; }
 }
 
-function signOutGoogle() {
-  signedInUser = null;
-  localStorage.removeItem("HAJI_GOOGLE_USER");
-  if (window.google?.accounts?.id) window.google.accounts.id.disableAutoSelect();
-  updateAccountUI();
+function backToPhone() {
+ phoneConfirmation = null;
+ document.getElementById("codeStep").classList.add("hidden");
+ document.getElementById("phoneStep").classList.remove("hidden");
+ document.getElementById("smsCode").value = "";
 }
 
 // تنظیمات اولیه
@@ -1009,7 +1019,8 @@ const screens = [
   "pickerScreen",
   "chatScreen",
   "imageScreen",
-  "videoScreen"
+  "videoScreen",
+  "loginScreen"
 ];
 
 function showScreen(id) {
