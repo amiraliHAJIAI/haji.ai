@@ -10,9 +10,6 @@
 <meta name="apple-mobile-web-app-title" content="HAJI AI">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>HAJI AI</title>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
 <style>
 :root {
@@ -662,14 +659,14 @@ input:focus,textarea:focus,select:focus {
 
 <!-- صفحه اصلی -->
 
-<section id="homeScreen" class="screen">
+<section id="homeScreen" class="screen active">
   <div class="home-wrap">
 
     <div class="topbar">
       <div class="brand">
         <span class="brand-mark">✦</span>HAJI AI
       </div>
-      <div class="account-area" id="accountArea"><button class="login-open-btn" type="button" onclick="openLogin()">ورود</button></div>
+      
     </div>
 
     <div class="hero">
@@ -710,19 +707,6 @@ input:focus,textarea:focus,select:focus {
   </div>
 </section>
 
-
-<!-- ورود با حساب گوگل -->
-<section id="loginScreen" class="screen active">
- <div class="simple-screen">
-  <button class="back-btn" onclick="goHome()">← بازگشت</button>
-  <div class="card">
-   <h1>ورود به HAJI AI</h1>
-   <p class="muted">برای ورود، حساب گوگل موردنظرت را انتخاب کن.</p>
-   <button class="primary" id="googleLoginButton" type="button" onclick="signInWithGoogle()">ورود با حساب گوگل</button>
-   <p id="loginStatus" class="muted" aria-live="polite"></p>
-  </div>
- </div>
-</section>
 
 <!-- انتخاب مدل -->
 
@@ -913,134 +897,10 @@ input:focus,textarea:focus,select:focus {
 
 <script>
 
-// ورود با حساب گوگل از طریق Firebase Authentication
-let firebaseAuth = null;
-let firebaseDb = null;
-let firebaseInitPromise = null;
-let currentGoogleUser = null;
-let googleAuthReady = false;
-
-async function initGoogleAuth() {
- if (firebaseAuth) return firebaseAuth;
- if (firebaseInitPromise) return firebaseInitPromise;
-
- firebaseInitPromise = (async () => {
-  const response = await fetch("/api/config");
-  if (!response.ok) throw new Error("دریافت تنظیمات ورود ناموفق بود.");
-  const config = await response.json();
-
-  if (!config.firebase?.apiKey || !config.firebase?.authDomain ||
-      !config.firebase?.projectId || !config.firebase?.appId) {
-   throw new Error("تنظیمات Firebase در سرور کامل نیست.");
-  }
-
-  if (!firebase.apps.length) firebase.initializeApp(config.firebase);
-  firebaseAuth = firebase.auth();
-  firebaseAuth.languageCode = "fa";
-  // نشست ورود روی همین دستگاه/مرورگر باقی می‌ماند.
-  await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-  firebaseDb = firebase.firestore();
-
-  firebaseAuth.onAuthStateChanged(user => {
-   currentGoogleUser = user || null;
-   googleAuthReady = true;
-   updateGoogleAccountUI(user);
-   if (user) {
-    syncChatHistoryForUser(user).catch(error => {
-     console.error("Cloud chat sync:", error);
-     const status = document.getElementById("loginStatus");
-     if (status) status.textContent = "ورود انجام شد؛ ذخیره ابری چت‌ها آماده نیست: " + error.message;
-    });
-   } else {
-    chatHistory = [];
-    renderHistory();
-   }
-  });
-
-  try {
-   await firebaseAuth.getRedirectResult();
-  } catch (error) {
-   console.error("Google redirect result:", error);
-   const status = document.getElementById("loginStatus");
-   if (status) status.textContent = "ورود با گوگل ناموفق بود: " + (error.message || "خطای نامشخص");
-  }
-
-  return firebaseAuth;
- })();
-
- try {
-  return await firebaseInitPromise;
- } catch (error) {
-  firebaseInitPromise = null;
-  throw error;
- }
-}
-
-function updateGoogleAccountUI(user) {
- const area = document.getElementById("accountArea");
- if (area) {
-  if (user) {
-   area.innerHTML = '<span class="account-user"></span><button class="account-signout" type="button" onclick="signOutGoogle()">خروج</button>';
-   area.querySelector(".account-user").textContent = user.displayName || user.email || "حساب گوگل";
-  } else {
-   area.innerHTML = '<button class="login-open-btn" type="button" onclick="openLogin()">ورود</button>';
-  }
- }
- if (user) {
-  showScreen("homeScreen", true);
-  const status = document.getElementById("loginStatus");
-  if (status) status.textContent = "ورود موفق بود؛ خوش آمدی " + (user.displayName || user.email || "");
- } else if (googleAuthReady) {
-  showScreen("loginScreen", true);
- }
-}
-
-function openLogin() {
- showScreen("loginScreen");
- const status = document.getElementById("loginStatus");
- if (status) status.textContent = "";
-}
-
-async function signInWithGoogle() {
- const button = document.getElementById("googleLoginButton");
- const status = document.getElementById("loginStatus");
- try {
-  if (button) {
-   button.disabled = true;
-   button.textContent = "در حال اتصال به گوگل...";
-  }
-  const auth = await initGoogleAuth();
-  const provider = new firebase.auth.GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  // Popup از گیرکردن برگشت redirect در برخی مرورگرهای موبایل جلوگیری می‌کند.
-  const result = await auth.signInWithPopup(provider);
-  currentGoogleUser = result.user || auth.currentUser;
-  if (currentGoogleUser) updateGoogleAccountUI(currentGoogleUser);
- } catch (error) {
-  console.error("Google sign-in error:", error);
-  if (status) status.textContent = "ورود انجام نشد (" + (error.code || "unknown") + "): " + (error.message || "خطای نامشخص");
- } finally {
-  if (button) {
-   button.disabled = false;
-   button.textContent = "ورود با حساب گوگل";
-  }
- }
-}
-
-async function signOutGoogle() {
- try {
-  if (firebaseAuth) await firebaseAuth.signOut();
- } catch (error) {
-  alert("خروج ناموفق بود: " + (error.message || "خطای نامشخص"));
- }
-}
-
 // تنظیمات اولیه
 
 // سرور و رابط کاربری روی یک دامنه اجرا می‌شوند؛ نیازی به واردکردن آدرس نیست.
 const API_URL = window.location.origin;
-
-// Firebase restores the signed-in Google account automatically on this device.
 
 
 let currentTool = "chat";
@@ -1058,15 +918,10 @@ const screens = [
   "pickerScreen",
   "chatScreen",
   "imageScreen",
-  "videoScreen",
-  "loginScreen"
+  "videoScreen"
 ];
 
-function showScreen(id, authBypass = false) {
-  // هیچ بخشی از برنامه به کاربرِ واردنشده نمایش داده نمی‌شود.
-  if (!authBypass && id !== "loginScreen" && !currentGoogleUser) {
-    id = "loginScreen";
-  }
+function showScreen(id) {
   screens.forEach(screen => {
     document.getElementById(screen)
       .classList.toggle("active", screen === id);
@@ -1276,16 +1131,6 @@ async function clearChatHistory() {
 
   chatHistory = [];
   localStorage.removeItem("HAJI_CHAT_HISTORY");
-  if (currentGoogleUser && firebaseDb) {
-    try {
-      const snapshot = await userChatsRef(currentGoogleUser.uid).get();
-      const batch = firebaseDb.batch();
-      snapshot.docs.forEach(doc => batch.delete(doc.ref));
-      await batch.commit();
-    } catch (error) {
-      alert("پاک‌کردن ابری تاریخچه ناموفق بود: " + error.message);
-    }
-  }
   currentChatId = String(Date.now());
 
   document.getElementById("messages").innerHTML =
@@ -1334,13 +1179,6 @@ async function deleteChat(id) {
 
   chatHistory = chatHistory.filter(item => item.id !== id);
   localStorage.setItem("HAJI_CHAT_HISTORY", JSON.stringify(chatHistory));
-  if (currentGoogleUser && firebaseDb) {
-    try {
-      await userChatsRef(currentGoogleUser.uid).doc(String(id)).delete();
-    } catch (error) {
-      alert("گفتگو از این دستگاه حذف شد، اما حذف ابری ناموفق بود: " + error.message);
-    }
-  }
 
   if (currentChatId === id) {
     currentChatId = String(Date.now());
@@ -1393,41 +1231,9 @@ async function deleteChat(id) {
   );
 
   renderHistory();
-  if (currentGoogleUser && firebaseDb) {
-    try {
-      await userChatsRef(currentGoogleUser.uid).doc(String(chatData.id)).set(chatData);
-    } catch (error) {
-      console.error("Cloud save failed:", error);
-      const status = document.getElementById("loginStatus");
-      if (status) status.textContent = "ذخیره روی دستگاه انجام شد، اما ذخیره ابری ناموفق بود: " + error.message;
-    }
-  }
 }
 
-function userChatsRef(uid) {
-  return firebaseDb.collection("users").doc(uid).collection("chats");
-}
 
-async function syncChatHistoryForUser(user) {
-  if (!firebaseDb || !user) return;
-  const ref = userChatsRef(user.uid);
-  const snapshot = await ref.get();
-  const cloudChats = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
-
-  // اگر حساب هنوز چت ابری ندارد، گفتگوهای قدیمی همین مرورگر را یک‌بار منتقل کن.
-  if (!cloudChats.length && chatHistory.length) {
-    const batch = firebaseDb.batch();
-    chatHistory.forEach(chat => {
-      if (chat && chat.id != null) batch.set(ref.doc(String(chat.id)), chat);
-    });
-    await batch.commit();
-  } else {
-    chatHistory = cloudChats.sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  }
-
-  localStorage.setItem("HAJI_CHAT_HISTORY", JSON.stringify(chatHistory));
-  renderHistory();
-}
 
 function loadChat(id) {
   const chat = chatHistory.find(item => item.id === id);
@@ -1756,11 +1562,6 @@ async function generateVideo() {
     preview.textContent = "خطا: " + error.message;
   }
 }
-
-// آماده‌سازی ورود گوگل و بازیابی نشست قبلی
-window.addEventListener("load", () => {
- initGoogleAuth().catch(error => console.error("Google auth init:", error));
-});
 
 // ثبت Service Worker
 
