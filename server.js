@@ -6,12 +6,13 @@ app.use(express.json({ limit: "10mb" }));
 app.use(express.static("public"));
 
 app.get("/api/config", (req, res) => {
- res.json({ firebase: {
-  apiKey: process.env.FIREBASE_API_KEY || null,
-  authDomain: process.env.FIREBASE_AUTH_DOMAIN || null,
-  projectId: process.env.FIREBASE_PROJECT_ID || null,
-  appId: process.env.FIREBASE_APP_ID || null
- }});
+ res.json({
+  providers: {
+   gemini: !!process.env.GEMINI_API_KEY,
+   openai: !!process.env.OPENAI_API_KEY,
+   anthropic: !!process.env.ANTHROPIC_API_KEY
+  }
+ });
 });
 
 app.get("/api/health", (req, res) => {
@@ -26,13 +27,21 @@ app.post("/api/chat", async (req, res) => {
   try {
     let url, headers, body;
     if (provider === "openai") {
+      if (!process.env.OPENAI_API_KEY) {
+        res.status(200);
+        res.set({ "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
+        res.flushHeaders?.();
+        sendEvent({ error: "ChatGPT هنوز فعال نشده است؛ کلید OpenAI باید در تنظیمات امن سرور ثبت شود." });
+        res.end();
+        return;
+      }
       url = "https://api.openai.com/v1/chat/completions";
       headers = { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` };
       body = { model: model || "gpt-4.1-mini", messages: [{ role: "user", content: message }], stream: true };
     } else if (provider === "gemini") {
       const key = process.env.GEMINI_API_KEY;
       if (!key) return res.status(500).json({ error: "کلید Gemini در سرور تنظیم نشده است." });
-      url = `https://generativelanguage.googleapis.com/v1beta/models/${model || "gemini-3.5-flash-lite"}:streamGenerateContent?alt=sse&key=${key}`;
+      url = `https://generativelanguage.googleapis.com/v1beta/models/${model || "gemini-3.8-flash"}:streamGenerateContent?alt=sse&key=${key}`;
       headers = { "Content-Type": "application/json" };
       body = { contents: [{ parts: [{ text: message }] }] };
     } else if (provider === "anthropic") {
