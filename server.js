@@ -41,7 +41,7 @@ app.post("/api/chat", async (req, res) => {
     } else if (provider === "gemini") {
       const key = process.env.GEMINI_API_KEY;
       if (!key) return res.status(500).json({ error: "کلید Gemini در سرور تنظیم نشده است." });
-      url = `https://generativelanguage.googleapis.com/v1beta/models/${model || "gemini-3.8-flash"}:streamGenerateContent?alt=sse&key=${key}`;
+      url = `https://generativelanguage.googleapis.com/v1beta/models/${model || "gemini-3.5-flash-lite"}:streamGenerateContent?alt=sse&key=${key}`;
       headers = { "Content-Type": "application/json" };
       body = { contents: [{ parts: [{ text: message }] }] };
     } else if (provider === "anthropic") {
