@@ -109,20 +109,17 @@ app.post("/api/chat", async (req, res) => {
   }
 });
 
-// ساخت تصویر با GPT Image
+
+// ساخت تصویر با Gemini Nano Banana
 app.post("/api/images", async (req, res) => {
   try {
-    const { provider, prompt, size } = req.body;
+    const { prompt, size } = req.body;
 
-    if (provider && provider !== "openai") {
-      return res.status(400).json({
-        error: "برای ساخت تصویر باید GPT Image انتخاب شود."
-      });
-    }
+    const key = process.env.GEMINI_API_KEY;
 
-    if (!process.env.OPENAI_API_KEY) {
+    if (!key) {
       return res.status(500).json({
-        error: "کلید OpenAI در سرور تنظیم نشده است."
+        error: "کلید Gemini در سرور تنظیم نشده است."
       });
     }
 
@@ -138,33 +135,63 @@ app.post("/api/images", async (req, res) => {
       });
     }
 
-    const allowedSizes = [
-      "1024x1024",
-      "1536x1024",
-      "1024x1536"
-    ];
+    let aspectRatio = "1:1";
 
-    const imageSize = allowedSizes.includes(size)
-      ? size
-      : "1024x1024";
+    if (size === "1536x1024") {
+      aspectRatio = "3:2";
+    } else if (size === "1024x1536") {
+      aspectRatio = "2:3";
+    }
 
-    const openai = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY
-    });
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": key
+        },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: prompt.trim() }
+              ]
+            }
+          ],
+          generationConfig: {
+            responseModalities: ["IMAGE", "TEXT"],
+            imageConfig: {
+              aspectRatio,
+              imageSize: "1K"
+            }
+          }
+        })
+      }
+    );
 
-    const result = await openai.images.generate({
-      model: "gpt-image-2.6-flare",
-      prompt: prompt.trim(),
-      size: imageSize,
-      quality: "medium",
-      n: 1,
-      output_format: "png"
-    });
+    const data = await response.json();
 
-    const imageBase64 = result.data?.[0]?.b64_json;
+    if (!response.ok) {
+      console.error("Gemini image error:", data.error?.message);
+
+      return res.status(response.status).json({
+        error: data.error?.message || "خطا در ساخت تصویر با Gemini"
+      });
+    }
+
+    const parts = data.candidates?.[0]?.content?.parts || [];
+
+    const imagePart = parts.find(
+      part => part.inlineData?.data || part.inline_data?.data
+    );
+
+    const imageBase64 =
+      imagePart?.inlineData?.data ||
+      imagePart?.inline_data?.data;
 
     if (!imageBase64) {
-      throw new Error("تصویری از سرویس دریافت نشد.");
+      throw new Error("Gemini تصویری برنگرداند.");
     }
 
     res.json({
