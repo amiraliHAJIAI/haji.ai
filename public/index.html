@@ -408,6 +408,18 @@ button { cursor:pointer; }
 }
 
 .send-btn:disabled { opacity:.5; }
+.composer-row { direction:ltr; }
+.composer-hint { direction:rtl; text-align:right; flex:1; }
+.attach-btn {
+  flex:0 0 43px; width:43px; height:43px; border:1px solid #ffffff22;
+  border-radius:15px; background:#29253a; color:#d9c9ff; font-size:25px;
+  display:grid; place-items:center; cursor:pointer;
+}
+.attach-btn:disabled { opacity:.5; }
+.chat-file-list { display:flex; flex-wrap:wrap; gap:7px; padding:5px 2px 0; direction:rtl; }
+.chat-file-chip { display:flex; align-items:center; gap:7px; max-width:100%; padding:6px 9px; border-radius:10px; background:#29253a; color:#e9e2ff; font-size:12px; }
+.chat-file-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:220px; }
+.chat-file-chip button { border:0; background:transparent; color:#ff9baf; font-size:17px; cursor:pointer; }
 
 /* OTHER PAGES */
 
@@ -795,18 +807,12 @@ input:focus,textarea:focus,select:focus {
           ></textarea>
 
           <div class="composer-row">
-
-            <span class="composer-hint">
-              HAJI AI ممکن است اشتباه کند.
-            </span>
-
-            <button
-              class="send-btn"
-              id="sendButton"
-              onclick="sendMessage()"
-            >↑</button>
-
+            <input id="chatFileInput" type="file" accept="image/*,video/*" multiple hidden onchange="handleChatFiles(this)">
+            <button class="attach-btn" id="attachButton" type="button" onclick="document.getElementById('chatFileInput').click()" title="ارسال عکس یا ویدیو" aria-label="ارسال عکس یا ویدیو">＋</button>
+            <span class="composer-hint" id="composerHint">عکس یا ویدیو هم می‌تونی بفرستی</span>
+            <button class="send-btn" id="sendButton" onclick="sendMessage()" title="ارسال پیام">↑</button>
           </div>
+          <div id="chatFileList" class="chat-file-list"></div>
 
         </div>
 
@@ -1296,16 +1302,65 @@ async function apiRequest(path, data = null) {
   return result;
 }
 
+let pendingChatFiles = [];
+
+function handleChatFiles(input) {
+  const incoming = Array.from(input.files || []);
+  const allowed = incoming.filter(file => file.type.startsWith("image/") || file.type.startsWith("video/"));
+  const tooLarge = allowed.filter(file => file.size > 15 * 1024 * 1024);
+  if (tooLarge.length) alert("حجم هر عکس یا ویدیو باید حداکثر ۱۵ مگابایت باشد.");
+  for (const file of allowed.filter(file => file.size <= 15 * 1024 * 1024)) {
+    if (pendingChatFiles.length >= 3) break;
+    pendingChatFiles.push(file);
+  }
+  input.value = "";
+  renderChatFiles();
+}
+
+function renderChatFiles() {
+  const box = document.getElementById("chatFileList");
+  if (!box) return;
+  box.replaceChildren();
+  pendingChatFiles.forEach((file, index) => {
+    const chip = document.createElement("div");
+    chip.className = "chat-file-chip";
+    const name = document.createElement("span");
+    name.textContent = (file.type.startsWith("video/") ? "🎬 " : "🖼️ ") + file.name;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.title = "حذف فایل";
+    remove.onclick = () => { pendingChatFiles.splice(index, 1); renderChatFiles(); };
+    chip.append(name, remove);
+    box.appendChild(chip);
+  });
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.onerror = () => reject(new Error("خواندن فایل ناموفق بود."));
+    reader.readAsDataURL(file);
+  });
+}
+
 async function sendMessage() {
   const input = document.getElementById("chatInput");
   const button = document.getElementById("sendButton");
+  const attachButton = document.getElementById("attachButton");
   const message = input.value.trim();
-  if (!message || button.disabled) return;
+  if ((!message && !pendingChatFiles.length) || button.disabled) return;
 
-  addMessage(message, "user");
+  const filesToSend = pendingChatFiles.slice();
+  const displayText = message || "لطفاً فایل پیوست‌شده را بررسی کن.";
+  addMessage(displayText + (filesToSend.length ? "\n📎 " + filesToSend.map(f => f.name).join("، ") : ""), "user");
   input.value = "";
   input.style.height = "48px";
+  pendingChatFiles = [];
+  renderChatFiles();
   button.disabled = true;
+  attachButton.disabled = true;
 
   const replyBubble = document.createElement("div");
   replyBubble.className = "message ai";
@@ -1319,7 +1374,16 @@ async function sendMessage() {
     const response = await fetch(API_URL.replace(/\/$/, "") + "/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ provider: selectedProvider, model: selectedModel, message })
+      body: JSON.stringify({
+        provider: selectedProvider,
+        model: selectedModel,
+        message: displayText,
+        attachments: await Promise.all(filesToSend.map(async file => ({
+          name: file.name,
+          mimeType: file.type,
+          data: await fileToBase64(file)
+        })))
+      })
     });
     if (!response.ok) {
       let errorData = {};
@@ -1366,6 +1430,7 @@ async function sendMessage() {
     await saveCurrentChat();
   } finally {
     button.disabled = false;
+    attachButton.disabled = false;
   }
 }
 
