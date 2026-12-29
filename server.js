@@ -18,102 +18,76 @@ app.get("/api/health", (req, res) => {
   res.json({ ok: true, name: "HAJI AI" });
 });
 
-// چت هوشمند
+// چت هوشمند با ارسال تدریجی پاسخ (Streaming)
 app.post("/api/chat", async (req, res) => {
+  const { provider, model, message } = req.body || {};
+  if (typeof message !== "string" || !message.trim()) return res.status(400).json({ error: "پیام خالی است." });
+  const sendEvent = payload => { if (!res.destroyed) res.write("data: " + JSON.stringify(payload) + "\n\n"); };
   try {
-    const { provider, model, message } = req.body;
-
-    if (!message) {
-      return res.status(400).json({ error: "پیام خالی است." });
-    }
-
-    let reply = "";
-
+    let url, headers, body;
     if (provider === "openai") {
-      const response = await fetch(
-        "https://api.openai.com/v1/chat/completions",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${process.env.OPENAI_API_KEY}`
-          },
-          body: JSON.stringify({
-            model: model || "gpt-4.1-mini",
-            messages: [{ role: "user", content: message }]
-          })
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error?.message || "OpenAI error");
-      }
-
-      reply = data.choices?.[0]?.message?.content || "";
-
+      url = "https://api.openai.com/v1/chat/completions";
+      headers = { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` };
+      body = { model: model || "gpt-4.1-mini", messages: [{ role: "user", content: message }], stream: true };
     } else if (provider === "gemini") {
       const key = process.env.GEMINI_API_KEY;
-      const selectedModel = model || "gemini-3.5-flash-lite";
-
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${key}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: message }] }]
-          })
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error?.message || "Gemini error");
-      }
-
-      reply = data.candidates?.[0]?.content?.parts
-        ?.map(p => p.text || "").join("") || "";
-
+      if (!key) return res.status(500).json({ error: "کلید Gemini در سرور تنظیم نشده است." });
+      url = `https://generativelanguage.googleapis.com/v1beta/models/${model || "gemini-3.5-flash-lite"}:streamGenerateContent?alt=sse&key=${key}`;
+      headers = { "Content-Type": "application/json" };
+      body = { contents: [{ parts: [{ text: message }] }] };
     } else if (provider === "anthropic") {
-      const response = await fetch(
-        "https://api.anthropic.com/v1/messages",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-api-key": process.env.ANTHROPIC_API_KEY,
-            "anthropic-version": "2023-06-01"
-          },
-          body: JSON.stringify({
-            model: model || "claude-sonnet-4-5",
-            max_tokens: 1024,
-            messages: [{ role: "user", content: message }]
-          })
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error?.message || "Anthropic error");
-      }
-
-      reply = data.content?.map(p => p.text || "").join("") || "";
-
+      url = "https://api.anthropic.com/v1/messages";
+      headers = { "Content-Type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" };
+      body = { model: model || "claude-sonnet-4-5", max_tokens: 1024, messages: [{ role: "user", content: message }], stream: true };
     } else {
-      return res.status(400).json({
-        error: "ارائه‌دهنده نامعتبر است."
-      });
+      return res.status(400).json({ error: "ارائه‌دهنده نامعتبر است." });
     }
 
-    res.json({ reply });
+    const upstream = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+    if (!upstream.ok) {
+      const errorText = await upstream.text();
+      let errorMessage = errorText;
+      try { const parsed = JSON.parse(errorText); errorMessage = parsed.error?.message || parsed.message || errorText; } catch {}
+      return res.status(upstream.status).json({ error: errorMessage || "خطای سرویس هوش مصنوعی" });
+    }
 
+    res.status(200);
+    res.set({ "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive", "X-Accel-Buffering": "no" });
+    res.flushHeaders?.();
+    const reader = upstream.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    const handleLine = line => {
+      if (!line.startsWith("data:")) return;
+      const raw = line.slice(5).trim();
+      if (!raw || raw === "[DONE]") return;
+      try {
+        const event = JSON.parse(raw);
+        let delta = "";
+        if (provider === "openai") delta = event.choices?.[0]?.delta?.content || "";
+        else if (provider === "gemini") delta = event.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("") || "";
+        else if (provider === "anthropic" && event.type === "content_block_delta" && event.delta?.type === "text_delta") delta = event.delta.text || "";
+        if (delta) sendEvent({ delta });
+        if (event.type === "error") sendEvent({ error: event.error?.message || "خطای سرویس هوش مصنوعی" });
+      } catch (error) { console.error("Invalid upstream stream event:", error.message); }
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || "";
+      lines.forEach(handleLine);
+    }
+    if (buffer) handleLine(buffer);
+    sendEvent({ done: true });
+    res.end();
   } catch (error) {
-    console.error("Chat error:", error.message);
-    res.status(500).json({ error: error.message });
+    console.error("Streaming chat error:", error.message);
+    if (!res.headersSent) res.status(500).json({ error: error.message || "خطای سرور" });
+    else { sendEvent({ error: error.message || "ارتباط با سرویس هوش مصنوعی قطع شد." }); res.end(); }
   }
 });
 
