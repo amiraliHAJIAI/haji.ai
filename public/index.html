@@ -1394,12 +1394,13 @@ async function deleteChat(id) {
 
   renderHistory();
   if (currentGoogleUser && firebaseDb) {
-    userChatsRef(currentGoogleUser.uid).doc(String(chatData.id)).set(chatData)
-      .catch(error => {
-        console.error("Cloud save failed:", error);
-        const status = document.getElementById("loginStatus");
-        if (status) status.textContent = "ذخیره روی دستگاه انجام شد، اما ذخیره ابری ناموفق بود: " + error.message;
-      });
+    try {
+      await userChatsRef(currentGoogleUser.uid).doc(String(chatData.id)).set(chatData);
+    } catch (error) {
+      console.error("Cloud save failed:", error);
+      const status = document.getElementById("loginStatus");
+      if (status) status.textContent = "ذخیره روی دستگاه انجام شد، اما ذخیره ابری ناموفق بود: " + error.message;
+    }
   }
 }
 
