@@ -95,7 +95,7 @@ app.post("/api/chat", async (req, res) => {
     sendEvent({ status: "connecting" });
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45000);
+    const timeout = setTimeout(() => controller.abort(), 90000);
     let upstream;
     try {
       upstream = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
@@ -107,6 +107,8 @@ app.post("/api/chat", async (req, res) => {
       return;
     }
     console.log("Chat upstream headers received in", Date.now() - requestStartedAt, "ms");
+    // Keep the timeout active while reading the response body too. Some providers
+    // send headers but then stall before sending any text.
     if (!upstream.ok) {
       clearTimeout(timeout);
       const errorText = await upstream.text();
