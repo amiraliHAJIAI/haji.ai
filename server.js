@@ -26,6 +26,7 @@ app.post("/api/chat", async (req, res) => {
   if (!Array.isArray(attachments) || attachments.length > 3) return res.status(400).json({ error: "حداکثر ۳ فایل را می‌توانی هم‌زمان بفرستی." });
   if (attachments.some(file => !file || typeof file.data !== "string" || !/^(image|video)\//.test(file.mimeType || ""))) return res.status(400).json({ error: "فقط فایل عکس و ویدیو پشتیبانی می‌شود." });
   if (attachments.some(file => file.data.length > 21 * 1024 * 1024)) return res.status(413).json({ error: "حجم فایل بیش از حد مجاز است." });
+  if (attachments.length && provider !== "gemini") return res.status(400).json({ error: "ارسال عکس و ویدیو فعلاً فقط با مدل‌های Gemini فعال است." });
   const sendEvent = payload => { if (!res.destroyed) res.write("data: " + JSON.stringify(payload) + "\n\n"); };
   try {
     let url, headers, body;
