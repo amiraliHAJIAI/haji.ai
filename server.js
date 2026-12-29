@@ -85,6 +85,9 @@ app.post("/api/chat", async (req, res) => {
     const reader = upstream.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    let receivedText = false;
+    let upstreamFinishReason = null;
+    let upstreamBlockReason = null;
 
     const handleLine = line => {
       if (!line.startsWith("data:")) return;
@@ -96,7 +99,14 @@ app.post("/api/chat", async (req, res) => {
         if (provider === "openai") delta = event.choices?.[0]?.delta?.content || "";
         else if (provider === "gemini") delta = event.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("") || "";
         else if (provider === "anthropic" && event.type === "content_block_delta" && event.delta?.type === "text_delta") delta = event.delta.text || "";
-        if (delta) sendEvent({ delta });
+        if (delta) {
+          receivedText = true;
+          sendEvent({ delta });
+        }
+        if (provider === "gemini") {
+          upstreamFinishReason = event.candidates?.[0]?.finishReason || upstreamFinishReason;
+          upstreamBlockReason = event.promptFeedback?.blockReason || upstreamBlockReason;
+        }
         if (event.type === "error") sendEvent({ error: event.error?.message || "خطای سرویس هوش مصنوعی" });
       } catch (error) { console.error("Invalid upstream stream event:", error.message); }
     };
@@ -116,8 +126,15 @@ app.post("/api/chat", async (req, res) => {
     }
     if (buffer) handleLine(buffer);
     clearTimeout(timeout);
-    console.log("Chat stream completed in", Date.now() - requestStartedAt, "ms");
-    sendEvent({ done: true });
+    console.log("Chat stream completed in", Date.now() - requestStartedAt, "ms; text received:", receivedText, "; finish reason:", upstreamFinishReason, "; block reason:", upstreamBlockReason);
+    if (!receivedText) {
+      console.error("Chat provider returned no text. Provider:", provider, "Model:", model || "default", "Finish reason:", upstreamFinishReason, "Block reason:", upstreamBlockReason);
+      sendEvent({ error: upstreamBlockReason
+        ? "سرویس هوش مصنوعی درخواست را به دلیل محدودیت محتوا متوقف کرد."
+        : "سرویس هوش مصنوعی اتصال را برقرار کرد، اما پاسخ متنی برنگرداند. لطفاً دوباره امتحان کن." });
+    } else {
+      sendEvent({ done: true });
+    }
     res.end();
   } catch (error) {
     console.error("Streaming chat error:", error.message);
