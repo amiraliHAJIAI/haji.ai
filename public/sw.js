@@ -1,4 +1,4 @@
-const CACHE_NAME = "haji-ai-v2";
+const CACHE_NAME = "haji-ai-v3";
 const APP_SHELL = ["/", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
